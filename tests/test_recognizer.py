@@ -54,7 +54,46 @@ def test_recognize_commitment_and_project(rules):
     assert recognize_type("项目说明.docx", "docx", "", rules)[0] == "project_description"
 
 
-def test_extension_filter_prevents_misclassification(rules):
-    # 营业执照关键词在文本里，但扩展名 docx 不在 business_license 允许列表 -> 不应识别为营业执照
-    mtype, _, _ = recognize_type("说明.docx", "docx", "营业执照复印件说明", rules)
-    assert mtype != "business_license"
+def test_extension_filter_penalizes_off_types(rules):
+    # 扩展名不匹配时，即使文本有关键词，置信度也应显著低于扩展名匹配
+    # 用一个典型"不在白名单"的扩展名 .xyz 测试降级（但仍能识别出最佳匹配）
+    mtype_nomatch, conf_nomatch, src_nomatch = recognize_type(
+        "说明.xyz", "xyz", "营业执照复印件说明", rules
+    )
+    # xyz 不在任何白名单 -> 退化为文本命中，置信度低
+    assert conf_nomatch < 0.6 or mtype_nomatch is None
+    # 同文件名+文本，换成 pdf 扩展名时置信度更高
+    mtype_match, conf_match, _ = recognize_type(
+        "说明.pdf", "pdf", "营业执照复印件说明", rules
+    )
+    # pdf 在白名单 -> 置信度应显著高于非白名单
+    if mtype_nomatch and mtype_match:
+        assert conf_match > conf_nomatch
+
+
+def test_recognize_business_license_more_formats(rules):
+    # business_license 扩展名白名单: pdf, jpg, jpeg, png, bmp, tiff, docx, doc
+    for ext in ("pdf", "jpg", "jpeg", "png", "docx"):
+        mtype, conf, src = recognize_type("营业执照.jpg", ext, "", rules)
+        assert mtype == "business_license"
+        # 所有测试用扩展名都在白名单里，置信度都应高
+        assert conf >= 0.8
+        assert src == "filename"
+
+    # 不在白名单的扩展名 bmp(现在在白名单) -> 用 tiff(在白名单)再用一个不在白名单的测试
+    mtype, conf, src = recognize_type("营业执照.xyz", "xyz", "", rules)
+    # 文件名命中但扩展名不在白名单 -> 降级但仍识别
+    assert mtype == "business_license"
+    assert 0.4 < conf < 0.7
+
+
+def test_recognize_application_form_pdf_version(rules):
+    # 用户导出成 PDF 版本的申请表也能识别
+    mtype, conf, src = recognize_type("项目申请表.pdf", "pdf", "", rules)
+    assert mtype == "application_form"
+    assert src == "filename"
+
+
+def test_recognize_text_bank_account_xlsx(rules):
+    mtype, _, _ = recognize_type("对公账户.xlsx", "xlsx", "", rules)
+    assert mtype == "bank_account"

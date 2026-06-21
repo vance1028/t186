@@ -132,3 +132,21 @@ def test_extract_fields_from_text(rules):
     assert fields.get("company_name") == "张三科技有限公司"
     assert fields.get("credit_code") == "91110108MA01ABCDEN"
     assert fields.get("amount") == "500000"
+
+
+def test_cross_fields_contact_person_mismatch(rules):
+    src = {
+        "application_form": {"contact_person": "王小明"},
+        "project_description": {"contact_person": "李大壮"},
+    }
+    issues = validate_cross_fields(src)
+    assert any(i.code == "CONTACT_PERSON_MISMATCH" for i in issues)
+
+
+def test_cross_fields_contact_person_consistent(rules):
+    src = {
+        "application_form": {"contact_person": " 王小明 "},
+        "bank_account": {"contact_person": "王小明"},
+    }
+    issues = validate_cross_fields(src)
+    assert not any(i.code == "CONTACT_PERSON_MISMATCH" for i in issues)

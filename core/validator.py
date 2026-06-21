@@ -46,7 +46,7 @@ _CRC_WEIGHTS = [1, 3, 9, 27, 19, 26, 16, 17, 20, 29, 25, 13, 8, 24, 10, 30, 28]
 # ---------------- 字段抽取(纯函数) ----------------
 
 def _find_value_for_alias(line: str, alias: str) -> Optional[str]:
-    """从单行按 "别名[:：]\s*值" 或 "别名\t值" 取值。"""
+    r"""从单行按 "别名[:：]\s*值" 或 "别名\t值" 取值。"""
     a = alias
     for sep in (":：", "：", ":", "\t", " ", "： "):
         idx = line.find(a)
@@ -240,6 +240,15 @@ def validate_cross_fields(fields_by_source: Dict[str, Dict[str, str]]) -> List[I
             detail = "; ".join(f"{src}={v}" for src, v in accts)
             issues.append(Issue(LEVEL_ERROR, "BANK_ACCOUNT_MISMATCH",
                                 f"银行账号不一致: {detail}", field="bank_account"))
+
+    # 联系人一致性(去除空白)
+    contacts = collect("contact_person")
+    if len(contacts) >= 2:
+        normed = {v.strip() for _, v in contacts}
+        if len(normed) > 1:
+            detail = "; ".join(f"{src}={v}" for src, v in contacts)
+            issues.append(Issue(LEVEL_WARNING, "CONTACT_PERSON_MISMATCH",
+                                f"联系人不一致: {detail}", field="contact_person"))
 
     # 金额一致性(申请表 vs 项目说明)
     amounts = collect("amount")

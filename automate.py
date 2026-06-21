@@ -20,6 +20,7 @@ from core.archiver import archive_packages, build_summary
 from core.config import load_rules
 from core.extractor import extract_text, maybe_ocr_fallback
 from core.models import LEVEL_ERROR, now_iso
+from core.normalizer import normalize_date
 from core.ocr import PlaceholderOcrEngine, TesseractOcrEngine, set_ocr_engine
 from core.packager import group_into_packages
 from core.recognizer import Recognizer
@@ -33,7 +34,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description="街道办企业申报材料自动化处理")
     p.add_argument("--input", default="input", help="输入目录(默认 input)")
     p.add_argument("--output", default="output", help="输出目录(默认 output)")
-    p.add_argument("--date", default=None, help="归档日期 YYYYMMDD(默认今天)")
+    p.add_argument("--date", default=None, help="归档日期 YYYYMMDD 或 YYYY-MM-DD(默认今天)")
     p.add_argument("--dry-run", action="store_true", help="只输出计划和报告，不实际复制文件")
     p.add_argument("--community", default=None, help="仅处理指定社区(可逗号分隔多个)")
     p.add_argument("--company", default=None, help="仅处理指定企业(名称或信用代码子串)")
@@ -53,6 +54,23 @@ def _init_ocr(engine_name: str):
         set_ocr_engine(PlaceholderOcrEngine())
 
 
+def _normalize_date_arg(raw: str | None) -> str:
+    """把 --date 参数(YYYYMMDD 或 YYYY-MM-DD)统一为 YYYYMMDD；为空则取今天。"""
+    if not raw:
+        return datetime.now().strftime("%Y%m%d")
+    stripped = str(raw).strip()
+    # 已是 8 位纯数字则直接返回
+    if stripped.isdigit() and len(stripped) == 8:
+        return stripped
+    # 否则走 normalizer 统一到 YYYY-MM-DD，再去符号
+    nd = normalize_date(stripped)
+    if nd:
+        return nd.replace("-", "")
+    # 解析失败回退：原样去符号
+    import re as _re
+    return _re.sub(r"\D", "", stripped) or datetime.now().strftime("%Y%m%d")
+
+
 def _filter_packages(packages, communities, company):
     if communities:
         cset = {c.strip() for c in communities.split(",") if c.strip()}
@@ -63,9 +81,48 @@ def _filter_packages(packages, communities, company):
     return packages
 
 
+def _filter_unknown(unknown, communities, company, packages_kept, rules):
+    """unknown 文件按同一范围过滤：
+    - 社区过滤：文件所在顶层目录是否匹配
+    - 企业过滤：若文件可识别到企业名/信用代码，与保留包做比对
+    注意：unknown 文件本来就没有企业归属，因此 --company 过滤时如果文件本身无法推断出企业，则保守保留，
+    只过滤那些能明确归到非目标企业的。
+    """
+    from core.normalizer import normalize_company_name
+    from core.packager import extract_credit_code
+
+    if communities:
+        cset = {c.strip() for c in communities.split(",") if c.strip()}
+        unknown = [u for u in unknown if u.community in cset]
+
+    if company:
+        kw = company.strip()
+        kept_company_names = {normalize_company_name(p.company_name) for p in packages_kept}
+        kept_codes = {p.credit_code for p in packages_kept if p.credit_code}
+
+        def _keep(u) -> bool:
+            hint_name = normalize_company_name(u.company_hint or "")
+            hint_code = u.credit_code_hint or extract_credit_code(u.text or "", u.filename, u.rel_path)
+            # 如果能明确推断出企业/代码，且不在保留集合，且关键字也不匹配，则过滤
+            if hint_name or hint_code:
+                if hint_name in kept_company_names or hint_code in kept_codes:
+                    return True
+                if hint_name and kw in hint_name:
+                    return True
+                if hint_code and kw in hint_code:
+                    return True
+                if hint_name or hint_code:
+                    return False  # 有归属但不属于保留集合
+            return True  # 无法归属的 unknown 保守保留
+
+        unknown = [u for u in unknown if _keep(u)]
+
+    return unknown
+
+
 def run(args) -> int:
     log = setup_logging(args.log_level)
-    date_str = args.date or datetime.now().strftime("%Y%m%d")
+    date_str = _normalize_date_arg(args.date)
     log.info("=" * 60)
     log.info("申报材料处理启动 date=%s dry_run=%s input=%s output=%s",
              date_str, args.dry_run, args.input, args.output)
@@ -97,9 +154,10 @@ def run(args) -> int:
     packages, unknown = group_into_packages(raw_files, rules)
     log.info("分组完成: 申报包 %d, 未知文件 %d", len(packages), len(unknown))
 
-    # 4. 过滤
+    # 4. 过滤(申报包与 unknown 按同一范围过滤)
     packages = _filter_packages(packages, args.community, args.company)
-    log.info("过滤后申报包 %d", len(packages))
+    unknown = _filter_unknown(unknown, args.community, args.company, packages, rules)
+    log.info("过滤后申报包 %d, 未知文件 %d", len(packages), len(unknown))
 
     # 5. 校验 + 状态
     for pkg in packages:

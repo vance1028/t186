@@ -36,6 +36,8 @@ def extract_text(path: Path | str) -> tuple[str, bool]:
             return _extract_word(p), False
         if ext == "pdf":
             return _extract_pdf(p), False
+        if ext in ("txt", "md", "csv"):
+            return _extract_text_file(p), False
         if is_image(ext):
             return _extract_image(p), True
         return "", False
@@ -120,6 +122,16 @@ def _extract_image(path: Path) -> str:
     """图片文本走 OCR 引擎，返回纯文本字符串。"""
     engine = get_ocr_engine()
     return engine.image_to_text(path) or ""
+
+
+def _extract_text_file(path: Path) -> str:
+    """纯文本文件(txt/md/csv)按 UTF-8 读取，兼容 GBK。"""
+    for enc in ("utf-8", "utf-8-sig", "gbk", "gb18030"):
+        try:
+            return path.read_text(encoding=enc)
+        except (UnicodeDecodeError, OSError):
+            continue
+    return ""
 
 
 def has_extractable_text(path: Path | str) -> bool:

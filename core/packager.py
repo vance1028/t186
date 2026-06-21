@@ -80,11 +80,36 @@ def _version_sort_key(version_str: str) -> Tuple[int, ...]:
     return tuple(int(x) for x in version_str.split("."))
 
 
-def enrich_hints(mf: MaterialFile) -> None:
-    """补全 company_hint / credit_code_hint / version_hint。"""
+def enrich_hints(mf: MaterialFile, rules: Rules = None) -> None:
+    """补全 company_hint / credit_code_hint / version_hint。
+    优先顺序：
+    1. 信用代码：路径/文件名/正文(正则 + 字段抽取)
+    2. 企业名：路径推断 > 正文按字段别名抽取
+    """
     mf.credit_code_hint = extract_credit_code(mf.rel_path, mf.filename, mf.text)
+
     if not mf.company_hint:
         mf.company_hint = infer_company_from_path(mf.rel_path)
+    # 正文里通过字段别名抽取企业名称(兜底)
+    if not mf.company_hint and mf.text and rules is not None:
+        try:
+            from core.validator import extract_fields_from_text
+            flds = extract_fields_from_text(mf.text, rules)
+            name = flds.get("company_name") or flds.get("legal_person") or ""
+            if name:
+                mf.company_hint = normalize_company_name(name)
+        except Exception as e:
+            log.debug("正文抽取企业名失败 %s: %s", mf.filename, e)
+    # 正文里再试信用代码抽取（通过字段别名）
+    if not mf.credit_code_hint and mf.text and rules is not None:
+        try:
+            from core.validator import extract_fields_from_text
+            flds = extract_fields_from_text(mf.text, rules)
+            if flds.get("credit_code"):
+                mf.credit_code_hint = clean_credit_code(flds["credit_code"])
+        except Exception as e:
+            log.debug("正文抽取信用代码失败 %s: %s", mf.filename, e)
+
     mf.version_hint = extract_version_hint(mf.rel_path, mf.filename)
 
 
@@ -102,7 +127,7 @@ def group_into_packages(files: List[MaterialFile], rules: Rules) -> Tuple[List[P
     groups: Dict[str, List[MaterialFile]] = {}
     unknown: List[MaterialFile] = []
     for mf in files:
-        enrich_hints(mf)
+        enrich_hints(mf, rules)
         # 社区取自顶层目录
         parts = [p for p in mf.rel_path.replace("\\", "/").split("/") if p]
         mf.community = parts[0] if parts else ""

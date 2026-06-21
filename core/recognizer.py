@@ -37,22 +37,21 @@ def recognize_type(
         allowed_ext = [e.lower() for e in (cfg.get("extensions") or [])]
         priority = cfg.get("priority", 99)
 
-        if allowed_ext and ext not in allowed_ext:
-            # 扩展名不匹配则跳过文本命中(防止把 docx 当营业执照)
-            # 但若文件名命中仍可尝试(留容错)，这里严格按扩展名
-            continue
-
         filename_hits = [k for k in keywords if _norm(k) and _norm(k) in fname_norm]
         text_hits = [k for k in keywords if _norm(k) and _norm(k) in text_norm]
 
         score = 0.0
         source = "none"
+        ext_match = (not allowed_ext) or (ext in allowed_ext)
         if filename_hits:
-            score = 0.9 + 0.01 * (len(filename_hits))
+            # 文件名命中 + 扩展名匹配 -> 高置信度；扩展名不匹配则降级
+            base = 0.9 + 0.01 * len(filename_hits)
+            score = base if ext_match else base * 0.55
             source = "filename"
         elif text_hits:
-            score = 0.6 + 0.05 * len(text_hits)
-            source = "text"
+            base = 0.6 + 0.05 * len(text_hits)
+            score = base if ext_match else base * 0.5
+            source = "text" if ext_match else "content"
         else:
             continue  # 无关键词命中，不参与识别
 

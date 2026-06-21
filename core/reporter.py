@@ -181,6 +181,11 @@ def _suggest(code: str) -> str:
         "OCR_PLACEHOLDER": "扫描件无法自动识别，需人工核验或更换清晰电子件。",
         "LOW_CONFIDENCE": "材料类型识别不确定，建议人工确认。",
         "AMOUNT_MISMATCH": "核对申请表与项目说明中金额是否一致。",
+        "CONTACT_PERSON_MISMATCH": "核对各材料中联系人姓名是否一致。",
+        "ID_CARD_DUPLICATE_FRONT": "删除重复的身份证正面，仅保留清晰有效版本。",
+        "ID_CARD_DUPLICATE_BACK": "删除重复的身份证反面，仅保留清晰有效版本。",
+        "AMOUNT_INVALID": "金额字段含非数字字符，请填写纯数字金额。",
+        "BANK_ACCOUNT_NOT_NUMERIC": "银行账号中含有非数字字符，请核对。",
     }
     return suggests.get(code, "")
 

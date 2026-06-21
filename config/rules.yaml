@@ -8,44 +8,44 @@
 material_types:
   application_form:
     label: "申请表"
-    keywords: ["申请表", "申请书", "申报表", "项目申请表"]
-    extensions: ["xlsx", "xls"]
+    keywords: ["申请表", "申请书", "申报", "项目申请表", "项目申请书", "申报书"]
+    extensions: ["xlsx", "xls", "docx", "doc", "pdf"]
     required: true
     priority: 1
 
   business_license:
     label: "营业执照"
-    keywords: ["营业执照", "营业执照副本", "工商执照", "企业法人营业执照"]
-    extensions: ["pdf", "jpg", "jpeg", "png"]
+    keywords: ["营业执照", "营业执照副本", "工商执照", "企业法人营业执照", "执照"]
+    extensions: ["pdf", "jpg", "jpeg", "png", "bmp", "tiff", "docx", "doc"]
     required: true
     priority: 2
 
   legal_person_id:
     label: "法人身份证"
-    keywords: ["法人身份证", "身份证", "身份证明", "法人身份证明"]
-    extensions: ["jpg", "jpeg", "png"]
+    keywords: ["法人身份证", "身份证", "身份证明", "法人身份证明", "身份证正反面", "法人身份证"]
+    extensions: ["jpg", "jpeg", "png", "bmp", "pdf"]
     required: true
     priority: 3
     needs_sides: true   # 需要正反面
 
   commitment_letter:
     label: "承诺书"
-    keywords: ["承诺书", "承诺函", "保证书", "真实性承诺"]
-    extensions: ["docx", "doc", "pdf"]
+    keywords: ["承诺书", "承诺函", "保证书", "真实性承诺", "声明"]
+    extensions: ["docx", "doc", "pdf", "jpg", "jpeg", "png", "txt"]
     required: true
     priority: 4
 
   project_description:
     label: "项目说明"
-    keywords: ["项目说明", "项目概况", "项目简介", "项目方案", "项目介绍"]
-    extensions: ["docx", "doc", "pdf"]
+    keywords: ["项目说明", "项目概况", "项目简介", "项目方案", "项目介绍", "项目计划书", "可行性"]
+    extensions: ["docx", "doc", "pdf", "xlsx", "xls", "ppt", "pptx", "jpg", "jpeg", "png", "txt", "md"]
     required: true
     priority: 5
 
   bank_account:
     label: "银行账户信息"
-    keywords: ["银行账户", "银行账户信息", "开户行", "账户信息", "银行信息", "对公账户", "账户资料"]
-    extensions: ["xlsx", "xls", "docx", "doc", "pdf"]
+    keywords: ["银行账户", "银行账户信息", "开户行", "账户信息", "银行信息", "对公账户", "账户资料", "开户许可证"]
+    extensions: ["xlsx", "xls", "docx", "doc", "pdf", "jpg", "jpeg", "png", "txt"]
     required: true
     priority: 6
 

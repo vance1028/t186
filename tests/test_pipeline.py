@@ -110,3 +110,69 @@ def test_resilient_to_bad_file(tmp_path, run_pipeline, rules):
     )
     # 批次不应因单文件异常而退出非零
     assert run_pipeline(args) == 0
+
+
+def test_date_arg_supports_dash_format(sample_input, tmp_path, run_pipeline):
+    """--date YYYY-MM-DD 应自动归一化到 YYYYMMDD。"""
+    from automate import _normalize_date_arg
+    assert _normalize_date_arg("2026-06-21") == "20260621"
+    assert _normalize_date_arg("20260621") == "20260621"
+    assert _normalize_date_arg("2026/06/21") == "20260621"
+
+    # 实际流水线中用 YYYY-MM-DD 日期，归档目录应是 YYYYMMDD 形式
+    out = tmp_path / "output_date"
+    args = __import__("tests.conftest", fromlist=["make_args"]).make_args(
+        sample_input, out, dry_run=False, date="2026-06-21", overwrite=True
+    )
+    assert run_pipeline(args) == 0
+    assert (out / "20260621" / "manifest.json").exists()
+    assert (out / "申报结果_20260621.json").exists()
+
+
+def test_community_filter_also_filters_unknown(sample_input, tmp_path, run_pipeline):
+    """按社区过滤时，unknown 文件也要按社区过滤，不能混入其他社区的。"""
+    out = tmp_path / "output_comm"
+    args = __import__("tests.conftest", fromlist=["make_args"]).make_args(
+        sample_input, out, dry_run=False, date=DATE, overwrite=True, community="社区B"
+    )
+    assert run_pipeline(args) == 0
+    manifest = json.loads((out / DATE / "manifest.json").read_text(encoding="utf-8"))
+    # 社区B下的企业只有王五
+    assert {p["community"] for p in manifest["packages"]} == {"社区B"}
+    # 随手材料.pdf 在社区A根目录下，社区过滤后应该只剩社区B的 unknown(如有)
+    unknown_communities = {u.get("community", "") for u in manifest["unknown_files"]}
+    assert "社区A" not in unknown_communities
+
+
+def test_packaging_from_content_company_name(tmp_path, run_pipeline, rules):
+    """附件散落在无企业名的目录时，从正文中抽取企业名用于归包。"""
+    import io, contextlib, generate_samples as gs
+
+    src = tmp_path / "input"
+    with contextlib.redirect_stdout(io.StringIO()):
+        gs.build_samples(src)
+
+    # 在社区A下创建一个"乱放"的文件，没有企业目录，但内容含企业名
+    bad_dir = src / "社区A" / "杂项"
+    bad_dir.mkdir(parents=True, exist_ok=True)
+    stray_docx = bad_dir / "杂项材料.txt"
+    # 内容中含"企业名称：张三科技有限公司"与信用代码，应被归入张三
+    stray_docx.write_text(
+        "企业名称：张三科技有限公司\n"
+        f"统一社会信用代码：{CODE_ZHANG}\n"
+        "项目说明：这是个随意丢在杂项目录里的材料\n",
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "output_content"
+    args = __import__("tests.conftest", fromlist=["make_args"]).make_args(
+        src, out, dry_run=False, date=DATE, overwrite=True, company="张三"
+    )
+    assert run_pipeline(args) == 0
+    manifest = json.loads((out / DATE / "manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest["packages"]) == 1
+    pkg = manifest["packages"][0]
+    assert pkg["company_name"] == "张三科技有限公司"
+    # 散落在杂项目录里的文件，应被归到张三名下
+    filenames = [f["filename"] for f in pkg["files"]]
+    assert "杂项材料.txt" in filenames
