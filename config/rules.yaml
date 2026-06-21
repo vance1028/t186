@@ -1,0 +1,108 @@
+# ===================================================================
+# 申报材料自动化处理规则配置
+# 所有识别关键词、字段别名、校验阈值均在此配置，无需改动主脚本。
+# ===================================================================
+
+# ---------- 材料类型识别规则 ----------
+# 每种材料配置：关键词(文件名/文本命中)、扩展名白名单、优先级(数字越小越优先)
+material_types:
+  application_form:
+    label: "申请表"
+    keywords: ["申请表", "申请书", "申报表", "项目申请表"]
+    extensions: ["xlsx", "xls"]
+    required: true
+    priority: 1
+
+  business_license:
+    label: "营业执照"
+    keywords: ["营业执照", "营业执照副本", "工商执照", "企业法人营业执照"]
+    extensions: ["pdf", "jpg", "jpeg", "png"]
+    required: true
+    priority: 2
+
+  legal_person_id:
+    label: "法人身份证"
+    keywords: ["法人身份证", "身份证", "身份证明", "法人身份证明"]
+    extensions: ["jpg", "jpeg", "png"]
+    required: true
+    priority: 3
+    needs_sides: true   # 需要正反面
+
+  commitment_letter:
+    label: "承诺书"
+    keywords: ["承诺书", "承诺函", "保证书", "真实性承诺"]
+    extensions: ["docx", "doc", "pdf"]
+    required: true
+    priority: 4
+
+  project_description:
+    label: "项目说明"
+    keywords: ["项目说明", "项目概况", "项目简介", "项目方案", "项目介绍"]
+    extensions: ["docx", "doc", "pdf"]
+    required: true
+    priority: 5
+
+  bank_account:
+    label: "银行账户信息"
+    keywords: ["银行账户", "银行账户信息", "开户行", "账户信息", "银行信息", "对公账户", "账户资料"]
+    extensions: ["xlsx", "xls", "docx", "doc", "pdf"]
+    required: true
+    priority: 6
+
+# ---------- 身份证正反面识别 ----------
+id_card_sides:
+  front_keywords: ["正面", "人像面", "正面照", "front", "头像面"]
+  back_keywords: ["反面", "国徽面", "背面照", "反面照", "back", "背面"]
+
+# ---------- 统一社会信用代码 ----------
+# GB 32100-2015 字符集：0-9 与 A-Z 去除 I O S V Z
+credit_code:
+  pattern: '^[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}$'
+  check_digit: true          # 是否校验校验位
+  length: 18
+
+# ---------- 银行账号 ----------
+bank_account:
+  number_pattern: '^\d{12,23}$'   # 对公/个人账号长度区间，宽松
+  remove_separators: true        # 自动去除空格/横线
+
+# ---------- 金额 ----------
+amount:
+  max_limit: 10000000           # 单位：元，超过视为超限(可改配置)
+  currency_pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+
+# ---------- 字段别名映射(用于从表格/文本里取值) ----------
+field_aliases:
+  company_name: ["企业名称", "公司名称", "单位名称", "申报单位", "申请单位", "企业全称"]
+  credit_code: ["统一社会信用代码", "信用代码", "社会信用代码", "统一社会信用代码(证照号)", "证照代码"]
+  contact_person: ["联系人", "联系人姓名", "项目负责人", "联系人(姓名)"]
+  amount: ["申报金额", "申请金额", "金额", "资助金额", "申请资助金额", "项目金额"]
+  bank_account: ["银行账号", "账号", "对公账号", "账户账号", "开户账号", "账号(对公)"]
+  bank_name: ["开户行", "开户银行", "开户银行名称", "账户开户行"]
+  legal_person: ["法定代表人", "法人代表", "法人", "法定代表人(姓名)"]
+
+# ---------- 安全自动修正开关(仅做不影响业务字段的安全修正) ----------
+auto_correct:
+  trim_spaces: true             # 去掉字段/文件名首尾空格
+  normalize_filename: true     # 统一文件名(去多余空格、半角化)
+  normalize_dates: true        # 日期格式标准化为 YYYY-MM-DD
+  unify_credit_code_case: true # 信用代码统一大写
+
+# ---------- 版本/重复处理 ----------
+versioning:
+  version_keywords: ["v", "版本", "version", "修订", "更新"]
+  # 取最新版本的依据：优先版本号，其次文件修改时间
+  select_by: "version_or_mtime"
+
+# ---------- 问题等级 ----------
+issue_levels:
+  error: "严重"      # 阻断/需人工复核
+  warning: "待补正"  # 可补正
+  info: "提示"       # 信息性
+
+# ---------- 归档命名 ----------
+archive:
+  rename_template: "{material_type}_{index}{ext}"   # 同类型多份时带序号
+  unknown_dir: "unknown"
+  needs_review_dir: "needs_review"
+  manifest_name: "manifest.json"
